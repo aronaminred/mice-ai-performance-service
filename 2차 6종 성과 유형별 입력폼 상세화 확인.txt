@@ -1,0 +1,175 @@
+• 1. 구현 개요
+  6종 성과 유형에 대해 실제 저장 가능한 상세 입력폼을 추가했고, 공통 메타는 performances, 유형별 상세는    
+  performance_details에 분리 저장하도록 확장했습니다. 학생은 draft와 revision_requested 상태에서만 수정 가 
+  능하고, submitted 이후에는 상세 수정 화면과 서버 저장 모두 막히도록 기존 상태 전이 정책과 연결했습니다.  
+                                                                                                           
+  이번 단계에서 신규 작성 /performances/new, 상세 조회 /performances/[id], 수정 /performances/[id]/edit, 제  출 전 상세 확인, 제출 후 수정 제한 흐름이 이어지도록 정리했습니다. 첨부는 실제 업로드 대신 attachment_ids
+  placeholder 입력으로 구조만 반영했습니다.                                                                
+                                                                                                           
+  2. 생성/수정 파일 목록                                                                                   
+  생성:                                                                                                    
+                                                                                                           
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/performance/form.ts                                   
+  - /C:/Users/12261/Desktop/0427_project/web/src/components/performance/performance-editor-form.tsx        
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/[id]/edit/page.tsx           
+                                                                                                           
+  수정:                                                                                                    
+                                                                                                           
+  - /C:/Users/12261/Desktop/0427_project/web/src/types/performance.ts                                      
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/performance-details.ts                      
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/performances.ts                             
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/new/page.tsx                 
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/[id]/page.tsx                
+  - /C:/Users/12261/Desktop/0427_project/web/firestore.rules                                               
+                                                                                                           
+  3. 데이터 구조 반영 방식                                                                                 
+                                                                                                           
+  - 공통 메타는 계속 performances에 저장합니다.                                                            
+      - title, summary, visibility, semester, academic_year, related_course_ids, related_company_ids,      
+        advisor_professor_ids, tags, attachment_ids, status 등                                             
+  - 상세 payload는 performance_details에 저장합니다.                                                       
+      - paper, ip, report, conference, award, industry_project별 타입 전용 payload                         
+  - 저장 로직은 /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/performances.ts에서 공통 문서와 
+    상세 문서를 함께 처리합니다.                                                                           
+  - 조회 로직은 기존 getPerformanceBundleById()를 유지하고, performance + detail + star를 병합해서 상세 페 
+    이지와 수정 페이지에 공급합니다.                                                                       
+  - 상태 제한은 두 레벨로 반영했습니다.                                                                    
+      - 프론트/UI: bundle.canEdit                                                                          
+      - 서버 저장: savePerformanceDraft()에서 owner/status 검증                                            
+      - Rules: performance_details 쓰기도 draft/revision_requested에서만 허용                              
+                                                                                                           
+  4. 유형별 입력폼 설계 요약 표                                                                            
+                                                                                                           
+  | 유형 | 공통 저장 | 상세 필드 반영 | 기준정보 연동 |
+  |---|---|---|---|
+  | paper | performances | 논문명, 저널명, 게재일, 저자, 역할, DOI, ISSN, 국가, 인덱스, 초록, 키워드, 권호,
+  페이지, 교신/주저자, 관련설명, 증빙필수 | taxonomy 태그 |                                                
+  | ip | performances | IP 유형, 제목, 출원/등록번호, 출원/등록일, 국가, 발명자, 권리자, 상태, 초록, 관련기  관, 증빙필수 | taxonomy 태그 |                                                                           
+  | report | performances | 보고서유형, 제목, 발행일, 제출처, 요약, 키워드, 기여율, 관련설명, 공개범위 메  
+  모, 증빙필수 | taxonomy 태그 |                                                                           
+  | conference | performances | 학회명, 발표제목, 발표일, 개최국, 장소, 온/오프라인, 국제 여부, 발표자, 저 
+  널연계 여부, 초록, 키워드, 증빙필수 | taxonomy 태그 |                                                    
+  | award | performances | 수상명, 수상일, 수여기관, 등급, 카테고리, 개인/팀, 수상자, 설명, 증빙필수 |     
+  taxonomy 태그 |                                                                                          
+  | industry_project | performances + performance_details | 프로젝트명, 기간, course/company, 회사명       
+  snapshot, 배경, 목표, 설명, 성과, 참여학생/교수, 역할, 기술스택, 증빙필수 | courses, partner_companies,  
+  taxonomy 태그 직접 연결 |                                                                                
+                                                                                                           
+  5. 실제 코드 수정                                                                                        
+                                                                                                           
+  - /C:/Users/12261/Desktop/0427_project/web/src/types/performance.ts                                      
+      - 6종 상세 payload 타입을 문서 기준 필드로 확장                                                      
+      - index_type, ip_type, recipient_type, online_offline_type 상수 추가                                 
+      - 공통 저장용 SavePerformanceInput 추가                                                              
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/performance/form.ts                                   
+      - RHF+Zod 공통 스키마                                                                                
+      - 유형별 최소 필수 검증
+      - default values 생성                                                                                
+      - form -> Firestore payload 변환                                                                     
+      - 상세 조회용 display entry 생성                                                                     
+  - /C:/Users/12261/Desktop/0427_project/web/src/components/performance/performance-editor-form.tsx        
+      - 단일 동적 폼 컴포넌트                                                                              
+      - 유형별 섹션 렌더링                                                                                 
+      - validation error 출력                                                                              
+      - taxonomy 체크박스, course/company select 연결                                                      
+      - attachment placeholder 반영                                                                        
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/performance-details.ts                      
+      - 상세 payload mock 갱신                                                                             
+      - upsertPerformanceDetail() 추가                                                                     
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/performances.ts                             
+      - savePerformanceDraft() 추가                                                                        
+      - 신규 생성과 수정 저장을 하나의 draft 저장 흐름으로 통합                                            
+      - 기존 제출 전이와 충돌 없이 유지                                                                    
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/new/page.tsx                 
+      - 새 draft 생성 페이지를 실제 상세 입력 폼 기반으로 교체                                             
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/[id]/edit/page.tsx           
+      - draft / revision_requested 전용 수정 화면 추가                                                     
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/[id]/page.tsx                
+      - edit 버튼 분기 추가                                                                                
+      - 상세 payload 요약 카드 추가                                                                        
+  - /C:/Users/12261/Desktop/0427_project/web/firestore.rules                                               
+      - performance_details도 linked performance 상태 기준으로 수정 제한                                   
+                                                                                                           
+  6. 검증 방법                                                                                             
+  자동 검증:                                                                                               
+                                                                                                           
+  - npm.cmd run lint
+  - npx.cmd tsc --noEmit                                                                                   
+  - npm.cmd run build                                                                                      
+                                                                                                           
+  수동 검증 시나리오:                                                                                      
+                                                                                                           
+  - 학생으로 /performances/new 진입 후 6개 유형 각각 초안 생성                                             
+  - 필수 필드 누락 시 validation error 확인                                                                
+  - 저장 후 /performances/[id] 상세 진입 확인                                                              
+  - draft 상태에서 /performances/[id]/edit 수정 가능 확인                                                  
+  - revision_requested 상태에서 수정 후 재저장 가능 확인                                                   
+  - submitted 상태에서 edit 버튼 비노출 및 수정 차단 확인                                                  
+  - industry_project에서 course/company 선택값이 detail payload에 들어가는지 확인                          
+  - taxonomy 체크값이 performances.tags에 저장되는지 확인                                                  
+  - attachment placeholder 값이 attachment_ids에 저장되는지 확인                                           
+                                                                                                           
+  7. 남은 TODO                                                                                             
+                                                                                                           
+  - 실제 첨부파일 업로드와 attachments 컬렉션 연동                                                         
+  - performance_details 입력 UX를 더 나은 섹션/accordion 형태로 정리                                       
+  - taxonomy/course/company autocomplete 검색형 UI                                                         
+  - relatedProfessorIds와 참여자 선택을 실제 사용자 검색 기반으로 전환                                     
+  - 유형별 더 정교한 날짜/형식 검증                                                                        
+      - DOI, ISSN, contribution rate, 번호 포맷 등                                                         
+  - 상세 화면에서 raw JSON 노출 축소 및 읽기 전용 UI 보강
+                                                                                                           
+  8. 현재 단계 완료 여부 판단                                                                              
+  완료로 판단합니다.                                                                                       
+                                                                                                           
+  Definition of Done 기준 판단:                                                                            
+                                                                                                           
+  - 6종 성과 유형 모두 신규 작성 가능: 충족                                                                
+  - 최소 필수 필드 validation 동작: 충족                                                                   
+  - 상세 조회 가능: 충족                                                                                   
+  - draft / revision_requested 수정 가능: 충족                                                             
+  - submitted 이후 학생 수정 제한: 충족                                                                    
+  - 공통 + 상세 데이터 Firestore 저장: 충족                                                                
+  - lint / typecheck / build 통과: 충족                                                                    
+                                                                                                           
+  이번 단계에서 실제 완료된 항목                                                                           
+                                                                                                           
+  - 6종 성과 유형별 상세 폼 구현                                                                           
+  - RHF + Zod 검증 도입                                                                                    
+  - 공통 메타/상세 payload 분리 저장                                                                       
+  - 신규 작성 / 상세 / 수정 경로 연결                                                                      
+  - 상태 기반 학생 수정 제한 유지                                                                          
+  - 기준정보 courses, partner_companies, taxonomy_codes 연동 유지                                          
+  - attachment placeholder 필드 반영                                                                       
+  - performance_details Rules 제한 강화                                                                    
+                                                                                                           
+  아직 미완인 항목                                                                                         
+                                                                                                           
+  - 실제 파일 업로드                                                                                       
+  - 사용자/교수 선택형 autocomplete                                                                        
+  - 입력 포맷 검증의 고도화                                                                                
+  - 상세 페이지의 정식 읽기 전용 UI 정리                                                                   
+  - taxonomy/code 검색/필터링 화면                                                                         
+  - 제출 전 completeness 계산이나 quality score 자동화                                                     
+                                                                                                           
+  다음 단계로 넘어가기 전에 사람이 확인해야 할 수동 점검 포인트                                            
+                                                                                                           
+  - 각 성과 유형별로 최소 한 건씩 실제 생성해 필드 저장 결과 확인                                          
+  - industry_project의 course/company 선택이 common meta와 detail payload에 동시에 반영되는지 확인         
+  - draft -> submitted -> revision_requested -> edit -> resubmit 전체 학생 흐름 확인                       
+  - 기존 STAR 작성 흐름이 editable 상태에서 계속 동작하는지 확인                                           
+  - 조교 리뷰 화면이 submitted 성과만 계속 큐에 올리는지 확인                                              
+  - Firestore 실제 프로젝트에서 Rules가 의도대로 적용되는지 Emulator 또는 실계정으로 확인
+                                                                                                           
+  실행한 검증 명령과 결과                                                                                  
+                                                                                                           
+  - npm.cmd run lint                                                                                       
+      - 결과: 통과                                                                                         
+  - npx.cmd tsc --noEmit                                                                                   
+      - 결과: 통과                                                                                         
+  - npm.cmd run build                                                                                      
+      - 결과: 통과                                                                                         
+      - 비고: 샌드박스 spawn EPERM 때문에 권한 상승으로 최종 재검증                                        
+  - 남은 경고:
+      - Next.js workspace root 추론 경고                                                                   
+      - package-lock.json이 루트와 web/에 함께 있어 발생하며, 현재 빌드 blocker는 아님  

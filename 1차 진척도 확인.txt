@@ -1,0 +1,151 @@
+• ### 1. 구현 요약
+                                                                                                           
+  - 지금까지 구현된 핵심 범위는 App Router 역할 분기 골격, 학생 성과 CRUD 골격, STAR 입력/저장, 조교 검토/ 
+    상태 전이/approval_logs, 리포트 메타/아이템/공유설정 저장 골격입니다.                                  
+  - 현재 구현은 전반적으로 “문서 구조를 코드로 고정한 초기 MVP 골격” 단계입니다. Firestore 문서 모델은 많이
+    반영됐지만, 실제 인증, 제출/첨부/PDF/공유링크/마스킹/접근로그/알림은 아직 미완입니다.                  
+  - 남은 핵심 범위는 Firebase Auth 실연동, 성과 제출 흐름과 유형별 실제 폼, 기준정보 CRUD, 교수 조회 상세, 
+    PDF 렌더링, 공유 링크 발급/만료/철회, 마스킹 집행, access_logs/notifications, 테스트 자동화입니다.     
+  - 현재 상태 품질 메모:                                                                                   
+    eslint는 통과합니다.                                                                                   
+    build는 Google Fonts fetch 실패로 막힙니다.                                                            
+    tsc --noEmit는 타입 오류가 남아 있습니다.                                                              
+    관련 파일: src/app/layout.tsx, src/components/layout/mock-session-controls.tsx, src/app/(assistant)/   
+    assistant/reviews/[id]/page.tsx, src/lib/firestore/reviews.ts                                          
+                                                                                                           
+  ### 2. 문서별 구현 현황 표                                                                               
+                                                                                                           
+  | 문서명 | 구현상태 | 근거가 되는 실제 파일 경로 | 빠진 핵심 항목 | 다음 액션 |
+  |---|---|---|---|---|                                                                                    
+  | 00_project_overview.md | 부분구현 | src/app/(protected)/*, src/app/(assistant)/*, src/app/(professor)/ 
+  *, src/lib/firestore/* | 안전한 외부공유, HR 피드백, 접근로그, PDF | 공유/PDF/로그 계층 구현 |           
+  | 01_product_requirements.md | 부분구현 | src/lib/firestore/performances.ts, performance-star.ts,        
+  reviews.ts, reports.ts | 첨부업로드, 기준정보 CRUD, 외부공유 실동작, 운영로그 | Must 항목 우선 구현 |    
+  | 02_information_architecture_ia.md | 부분구현 | src/app/(public)/login, src/app/(protected)/dashboard,  
+  performances, reports, src/app/(assistant)/assistant/reviews, src/app/(professor)/professor/students |   
+  alerts, mypage, shared /r/[token], assistant students/logs, professor reports/analytics | 누락 라우트 최 
+  소 페이지 생성 |                                                                                         
+  | 03_user_flows_and_wireframes.md | 부분구현 | src/app/(protected)/performances/new/page.tsx, [id]/star/ 
+  page.tsx, src/app/(assistant)/assistant/reviews/[id]/page.tsx, src/app/(protected)/reports/new/page.tsx |  draft/save/submit 완결, 첨부, preview, link 발급/철회, 알림 | 학생 제출 흐름과 공유 흐름 연결 |          
+  | 04_screen_specifications.md | 부분구현 | src/components/performance/star-form.tsx, src/app/(assistant)/  assistant/reviews/[id]/page.tsx, src/app/(protected)/reports/new/page.tsx | 필터, 검증 완성도, 첨부,     
+  preview, share controls, 교수/HR 세부 화면 | 스펙별 입력/액션 보강 |                                     
+  | 05_firestore_data_model.md | 부분구현 | src/types/performance.ts, src/types/report.ts, src/lib/        
+  firestore/performances.ts, report-items.ts, report-share-configs.ts, approval-logs.ts | users,           
+  user_profiles, attachments, courses, partner_companies, taxonomy_codes, access_logs, notifications,      
+  hr_feedbacks | 남은 컬렉션 타입/저장계층 추가 |                                                          
+  | 06_firestore_indexes_and_queries.md | 부분구현 | src/lib/firestore/performances.ts, reviews.ts,        
+  reports.ts, approval-logs.ts | 인덱스 정의 파일 없음, 상태/유형/학기 필터 쿼리 미구현, access_logs 쿼리  
+  없음 | 인덱스 문서화와 쿼리 정렬 일치화 |                                                                
+  | 07_security_rules_and_access_policy.md | 부분구현 | src/lib/auth/roles.ts, session.ts, src/types/      
+  performance.ts, reviews.ts | Firebase Auth claims, Firestore Rules, shared token 검증, access_logs, one- 
+  time/revoked 처리 | 실제 권한계층과 Rules 초안 코드화 |                                                  
+  | 08_performance_entity_field_spec.md | 부분구현 | src/types/performance.ts, src/app/(protected)/        
+  performances/new/page.tsx | 6개 성과 유형별 실제 입력 폼과 검증, attachment 연결 | 유형별 상세 폼 구현 | 
+  | 09_report_pdf_template_spec.md | 부분구현 | src/types/report.ts, src/lib/firestore/reports.ts, src/app/
+  (protected)/reports/[id]/page.tsx | snapshot 생성, PDF 렌더링, footer/meta 표시, preview | snapshot +    
+  HTML/PDF 렌더러 추가 |                                                                                   
+  | 10_sharing_and_masking_policy.md | 부분구현 | src/types/report.ts, report-share-configs.ts, reports/   
+  new/page.tsx, reports/[id]/page.tsx | 링크 토큰, revoke/reissue, 만료 차단, masking 적용, download/copy/ 
+  watermark | share policy 실행 로직 구현 |                                                                
+  | 11_acceptance_criteria_and_test_checklist.md | 부분구현 | src/app/*, src/lib/firestore/* 전반 | Must 다
+  수 미완, 자동 테스트 없음, 검수 시나리오 미실행 | 체크리스트를 테스트 케이스로 전환 |                    
+  | 12_frontend_implementation_plan.md | 부분구현 | src/app/*, src/components/layout/*, src/components/    
+  performance/star-form.tsx | 공통 UI 컴포넌트 다수 미구현, 공유 페이지 분리 미완, filters/search 없음 | 공  통 UI와 누락 페이지 보강 |                                                                               
+  | 13_backend_implementation_plan.md | 부분구현 | src/lib/firebase/admin.ts, src/lib/firestore/           
+  performances.ts, performance-star.ts, reviews.ts, reports.ts | submit/update, notifications, storage,    
+  PDF, share validation, access log | 백엔드 서버 액션/저장계층 확장 |                                     
+  | 14_mvp_scope_and_build_order.md | 부분구현 | 현재 전체 구현 흐름 | Phase 6 이후 다수 골격 단계, PDF/공 
+  유/교수/알림 미완 | Must 마감 중심으로 재정렬 |                                                          
+                                                                                                           
+  ### 3. 기능 기준 구현 현황 표                                                                            
+                                                                                                           
+  | 기능명 | 상태 | 관련 파일 | 부족한 점 |                                                                
+  |---|---|---|---|                                                                                        
+  | 인증 / 역할 분기 | 골격만 | src/lib/auth/session.ts, roles.ts, src/app/page.tsx, src/app/(assistant)/  
+  layout.tsx, src/app/(professor)/layout.tsx | Firebase Auth 없음, mock cookie 기반, 실제 claims/rules 없음  |                                                                                                        
+  | 학생 성과 등록 | 골격만 | src/app/(protected)/performances/new/page.tsx, src/lib/firestore/            
+  performances.ts, src/types/performance.ts | 유형별 실폼, draft/save/submit 분리, 첨부, validation 부족 | 
+  | 성과 목록 / 상세 | 동작함 | src/app/(protected)/performances/page.tsx, [id]/page.tsx, src/lib/         
+  firestore/performances.ts | 필터/검색/수정/제출/검토이력 UI 부족 |                                       
+  | STAR 입력 | 동작함 | src/app/(protected)/performances/[id]/star/page.tsx, src/components/performance/  
+  star-form.tsx, src/lib/firestore/performance-star.ts | edit history, read-only 권한, AI 제외 안내는 있으 
+  나 최종 UX 보강 필요 |                                                                                   
+  | 조교 검토 / 승인 | 동작함 | src/app/(assistant)/assistant/reviews/page.tsx, [id]/page.tsx, src/lib/    
+  firestore/reviews.ts, approval-logs.ts | notifications 없음, submitted/revision_requested 외 필터 없음,  
+  댓글 검증 약함 |                                                                                         
+  | 기준정보 관리 | 골격만 | src/app/(assistant)/assistant/base/page.tsx | Firestore 컬렉션/CRUD 전부 미구 
+  현 |                                                                                                     
+  | 교수 조회 | 골격만 | src/app/(professor)/professor/page.tsx, students/page.tsx | 실제 학생 목록/상세/리  포트 조회 없음 |                                                                                         
+  | 리포트 생성 | 골격만 | src/app/(protected)/reports/new/page.tsx, src/lib/firestore/reports.ts, report- 
+  items.ts | preview/PDF 없음, 입력 검증 약함, selected items 수정 UI 단순 |                               
+  | 공유설정 | 골격만 | src/lib/firestore/report-share-configs.ts, src/app/(protected)/reports/[id]/       
+  page.tsx | 별도 편집 화면 없음, link/token/revoke/expire 집행 없음 |                                     
+  | 마스킹 정책 | 골격만 | src/types/report.ts, reports/new/page.tsx, reports/[id]/page.tsx | 필드 저장만  
+  있고 실제 마스킹 처리 없음 |                                                                             
+  | 접근 로그 | 미착수 | 없음 | access_logs 컬렉션, 기록 함수, 조회 UI 모두 없음 |                         
+  | PDF 렌더링 | 미착수 | 없음 | snapshot, HTML 템플릿, renderer, storage 업로드 없음 |                    
+  | 테스트/검수 | 검수필요 | 현재는 eslint만 통과 | 자동 테스트 없음, build 실패, tsc 실패 |               
+                                                                                                           
+  ### 4. MVP 진행률                                                                                        
+                                                                                                           
+  - 14_mvp_scope_and_build_order.md 기준 추정 진행률: 42%                                                  
+  - 근거:                                                                                                  
+    역할 분기, 성과 구조, STAR, 조교 검토, 리포트 메타 골격까지는 들어갔습니다.                            
+    하지만 MVP Must의 핵심인 제출 완료 흐름, 기준정보 CRUD, 교수 실조회, PDF, 안전한 공유, 마스킹, 접근로  
+    그, 알림이 아직 비어 있습니다.
+                                                                                                           
+  Must 기준 남은 작업 우선순위:                                                                            
+                                                                                                           
+  1. Firebase Auth + 실제 권한 연결                                                                        
+  2. 학생 성과 제출 흐름 완성                                                                              
+  3. 성과 유형별 실제 입력 폼 6종                                                                          
+  4. 기준정보 CRUD와 성과 입력 연동                                                                        
+  5. 리포트 snapshot/PDF 생성                                                                              
+  6. 공유 링크 발급/만료/철회                                                                              
+  7. 마스킹 정책 실제 적용                                                                                 
+  8. access_logs와 notifications                                                                           
+  9. 교수 학생/리포트 실제 조회                                                                            
+  10. acceptance checklist 기반 테스트                                                                     
+                                                                                                           
+  ### 5. 지금 바로 해야 할 다음 5개 작업                                                                   
+                                                                                                           
+  1. typecheck/build 깨진 부분부터 수정                                                                    
+     이유: 현재 lint는 통과하지만 tsc --noEmit와 next build가 실패해서, 이후 기능 추가 전에 기본 배포 가능 
+     성을 복구해야 합니다.                                                                                 
+  2. Firebase Auth와 실제 세션 계층 연결                                                                   
+     이유: 지금 구현 대부분이 mock role에 기대고 있어서 권한, 보안정책, Firestore Rules 검증을 시작할 수 없     습니다.                                                                                               
+  3. 학생 성과 제출 흐름 완성                                                                              
+     이유: MVP 핵심은 “등록 후 submitted 전이”입니다. 지금은 draft 생성 골격은 있지만 제출 액션과 검증 완료
+     가 없습니다.                                                                                          
+  4. 기준정보 CRUD와 성과 입력 연동                                                                        
+     이유: 문서상 산학 프로젝트/성과 등록은 courses, partner_companies, 코드성 기준정보를 참조해야 의미가  
+     생깁니다.                                                                                             
+  5. 리포트 snapshot + PDF 초안 렌더링                                                                     
+     이유: 현재 리포트는 메타 저장까지만 있고 MVP 정의의 핵심 산출물인 PDF가 아직 없습니다.                
+                                                                                                           
+  ### 6. 점검용 명령어                                                                                     
+                                                                                                           
+  - npm.cmd run lint                                                                                       
+    현재 통과합니다.                                                                                       
+  - npx.cmd tsc --noEmit                                                                                   
+    현재 실패합니다.                                                                                       
+    주요 오류:                                                                                             
+    src/app/(assistant)/assistant/reviews/[id]/page.tsx                                                    
+    src/components/layout/mock-session-controls.tsx                                                        
+    src/lib/firestore/reviews.ts                                                                           
+  - npm.cmd run build                                                                                      
+    현재 실패합니다.                                                                                       
+    주요 원인:                                                                                             
+    src/app/layout.tsx의 next/font/google가 네트워크 없이 Geist, Geist Mono를 가져오려다 실패합니다.       
+  - rg --files src                                                                                         
+    현재 구현 범위를 빠르게 확인할 때 유용합니다.                                                          
+  - rg -n "submitted|approved|revision_requested|reject|shareEnabled|maskingPolicyId" src                  
+    상태 전이와 공유정책 반영 범위를 점검하기 좋습니다.                                                    
+  - git status --short                                                                                     
+    현재 변경 범위를 확인할 때 필요합니다.                                                                 
+  - 권장 추가 스크립트
+    package.json에 typecheck: "tsc --noEmit" 추가                                                          
+    이유: 현재 타입체크가 감사상 중요한데 스크립트로 고정돼 있지 않습니다.                                 
+                                                                                                           
+  원하시면 다음 턴에서 이 감사 결과를 바탕으로 Must-only 구현 로드맵을 바로 재작성하거나, build/typecheck  
+  깨진 부분부터 먼저 정리하겠습니다.

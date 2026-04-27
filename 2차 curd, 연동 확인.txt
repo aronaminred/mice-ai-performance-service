@@ -1,0 +1,122 @@
+• 1. 컬렉션 구조 점검
+                                                                                                           
+  기준정보 3개 컬렉션을 추가 기준으로 정리했습니다.                                                        
+                                                                                                           
+  - courses                                                                                                
+      - course_id, course_code, course_name, department                                                    
+      - active                                                                                             
+      - search_terms                                                                                       
+      - created_at, updated_at, updated_by
+  - partner_companies
+      - company_id, company_name, industry, contact_name                                                   
+      - active                                                                                             
+      - search_terms                                                                                       
+      - created_at, updated_at, updated_by                                                                 
+  - taxonomy_codes                                                                                         
+      - taxonomy_code_id, category, code, label
+      - active                                                                                             
+      - search_terms                                                                                       
+      - created_at, updated_at, updated_by                                                                 
+                                                                                                           
+  추가 파일:                                                                                               
+                                                                                                           
+  - /C:/Users/12261/Desktop/0427_project/web/src/types/base-data.ts                                        
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/base-data.ts
+                                                                                                           
+  active 기반 비활성화로 처리했고, 검색/필터 확장을 위해 search_terms를 같이 저장합니다.                   
+                                                                                                           
+  2. CRUD 페이지/컴포넌트                                                                                  
+                                                                                                           
+  조교 전용 기준정보 관리 화면을 구현했습니다.                                                             
+                                                                                                           
+  - 페이지:                                                                                                
+      - /C:/Users/12261/Desktop/0427_project/web/src/app/(assistant)/assistant/base/page.tsx               
+                                                                                                           
+  지원 범위:                                                                                               
+                                                                                                           
+  - courses 생성 / 수정 / 활성화 / 비활성화                                                                
+  - partner_companies 생성 / 수정 / 활성화 / 비활성화                                                      
+  - taxonomy_codes 생성 / 수정 / 활성화 / 비활성화                                                         
+                                                                                                           
+  구현 방식:
+                                                                                                           
+  - 별도 클라이언트 컴포넌트 없이 App Router 서버 액션으로 처리                                            
+  - 목록 카드 안에서 바로 수정 가능한 인라인 폼                                                            
+  - hard delete 없이 active 토글만 허용                                                                    
+                                                                                                           
+  3. 성과 입력폼 연동                                                                                      
+                                                                                                           
+  학생 성과 신규 등록 화면에 기준정보 선택을 연결했습니다.                                                 
+                                                                                                           
+  - 수정 파일:                                                                                             
+      - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/new/page.tsx             
+      - /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/performances.ts                         
+      - /C:/Users/12261/Desktop/0427_project/web/src/types/performance.ts                                  
+                                                                                                           
+  반영 내용:                                                                                               
+                                                                                                           
+  - course 선택 select                                                                                     
+  - partner company 선택 select                                                                            
+  - taxonomy code 다중 체크박스 선택                                                                       
+  - 선택한 taxonomy는 performances.tags에 저장                                                             
+  - 선택한 course/company는 performances.related_course_ids, related_company_ids에 저장                    
+  - 성과 유형이 industry_project인 경우 초기 performance_details.payload에                                 
+      - course_id, course_name                                                                             
+      - company_id, company_name                                                                           
+        를 함께 채움                                                                                       
+                                                                                                           
+  즉, 산학프로젝트 초안 생성 시 기준정보 연결이 바로 들어갑니다.                                           
+                                                                                                           
+  4. 권한 분리                                                                                             
+                                                                                                           
+  Firestore Rules도 같이 보강했습니다.                                                                     
+                                                                                                           
+  - 수정 파일:                                                                                             
+      - /C:/Users/12261/Desktop/0427_project/web/firestore.rules                                           
+                                                                                                           
+  현재 정책:                                                                                               
+                                                                                                           
+  - 학생: 기준정보 read only                                                                               
+  - 조교: 기준정보 create/update 가능                                                                      
+  - 교수: read 가능                                                                                        
+  - admin: read/write 가능                                                                                 
+                                                                                                           
+  추가된 rules 대상:                                                                                       
+                                                                                                           
+  - /courses/{courseId}                                                                                    
+  - /partner_companies/{companyId}                                                                         
+  - /taxonomy_codes/{taxonomyCodeId}                                                                       
+                                                                                                           
+  읽기 조건:                                                                                               
+                                                                                                           
+  - 로그인 사용자                                                                                          
+  - 학생은 사실상 active == true 데이터만 읽음                                                             
+  - 조교/교수/admin은 inactive 포함 읽기 가능                                                              
+
+  5. 테스트 체크리스트                                                                                     
+                                                                                                           
+  기능 체크:                                                                                               
+                                                                                                           
+  - 조교로 /assistant/base 진입 가능                                                                       
+  - course/company/taxonomy 신규 생성 가능                                                                 
+  - 기존 기준정보 수정 가능
+  - Deactivate 후 inactive 상태로 유지됨                                                                   
+  - 학생으로는 /assistant/base 직접 접근 차단됨                                                            
+  - 학생 /performances/new에서 active 기준정보만 보임                                                      
+  - course/company 선택 후 초안 생성 가능                                                                  
+  - industry_project 초안 생성 시 상세 payload에 선택값 반영됨                                             
+  - taxonomy 선택 시 performances.tags에 저장됨                                                            
+                                                                                                           
+  검증 결과:                                                                                               
+                                                                                                           
+  - npm.cmd run lint: 통과                                                                                 
+  - npx.cmd tsc --noEmit: 통과                                                                             
+  - npm.cmd run build: 통과                                                                                
+  - build는 샌드박스 spawn EPERM 때문에 권한 상승으로 재검증                                               
+                                                                                                           
+  남은 점:
+                                                                                                           
+  - 학생 입력 화면은 현재 select 중심입니다. autocomplete 검색 UX는 다음 단계에서 붙이는 편이 맞습니다.    
+  - 기준정보 상세 검색/필터 UI는 아직 없고, 구조만 준비됐습니다.                                           
+  - performance_details 직접 편집 화면에 기준정보 재선택을 붙이려면 다음 단계에서 상세 편집 폼까지 연결해야
+    합니다.                                                     

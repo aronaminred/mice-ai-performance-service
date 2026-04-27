@@ -1,0 +1,206 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function isStudent() {
+      return isSignedIn() && role() == 'student';
+    }
+
+    function isAssistant() {
+      return isSignedIn() && role() == 'assistant';
+    }
+
+    function isProfessor() {
+      return isSignedIn() && role() == 'professor';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && role() == 'admin';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isProfessorAdvisor() {
+      return isProfessor() && request.auth.uid in resource.data.advisor_professor_ids;
+    }
+
+    function studentOwnsPerformance() {
+      return isStudent() && resource.data.owner_user_id == request.auth.uid;
+    }
+
+    function studentEditableStatus() {
+      return resource.data.status in ['draft', 'revision_requested'];
+    }
+
+    function preservesPerformanceIdentity() {
+      return request.resource.data.performance_id == resource.data.performance_id &&
+        request.resource.data.owner_user_id == resource.data.owner_user_id &&
+        request.resource.data.created_at == resource.data.created_at &&
+        request.resource.data.created_by == resource.data.created_by;
+    }
+
+    function studentCanEditPerformance() {
+      return studentOwnsPerformance() &&
+        studentEditableStatus() &&
+        request.resource.data.status == resource.data.status &&
+        request.resource.data.submitted_at == resource.data.submitted_at &&
+        request.resource.data.approved_at == resource.data.approved_at &&
+        preservesPerformanceIdentity();
+    }
+
+    function studentCanSubmitPerformance() {
+      return studentOwnsPerformance() &&
+        resource.data.status in ['draft', 'revision_requested'] &&
+        request.resource.data.status == 'submitted' &&
+        request.resource.data.submitted_at is string &&
+        request.resource.data.approved_at == null &&
+        preservesPerformanceIdentity();
+    }
+
+    function assistantCanReviewPerformance() {
+      return (isAssistant() || isAdmin()) &&
+        resource.data.status == 'submitted' &&
+        request.resource.data.status in ['approved', 'revision_requested', 'rejected'] &&
+        preservesPerformanceIdentity();
+    }
+
+    function getLinkedPerformance(performanceId) {
+      return get(/databases/$(database)/documents/performances/$(performanceId));
+    }
+
+    function canReadPerformanceDetail() {
+      let performanceDoc = getLinkedPerformance(resource.data.performance_id);
+      return performanceDoc.exists() && (
+        performanceDoc.data.owner_user_id == request.auth.uid ||
+        isAssistant() ||
+        isAdmin() ||
+        (isProfessor() && request.auth.uid in performanceDoc.data.advisor_professor_ids)
+      );
+    }
+
+    function canWritePerformanceDetail() {
+      let performanceDoc = getLinkedPerformance(request.resource.data.performance_id);
+      return performanceDoc.exists() &&
+        isStudent() &&
+        performanceDoc.data.owner_user_id == request.auth.uid &&
+        performanceDoc.data.status in ['draft', 'revision_requested'];
+    }
+
+    match /users/{userId} {
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow read: if isOwner(userId) || isAssistant() || isProfessor() || isAdmin();
+      allow update: if isOwner(userId) || isAdmin();
+    }
+
+    match /user_profiles/{profileId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+    }
+
+    match /courses/{courseId} {
+      allow read: if isSignedIn() && (
+        resource.data.active == true ||
+        isAssistant() ||
+        isProfessor() ||
+        isAdmin()
+      );
+      allow create, update: if isAssistant() || isAdmin();
+    }
+
+    match /partner_companies/{companyId} {
+      allow read: if isSignedIn() && (
+        resource.data.active == true ||
+        isAssistant() ||
+        isProfessor() ||
+        isAdmin()
+      );
+      allow create, update: if isAssistant() || isAdmin();
+    }
+
+    match /taxonomy_codes/{taxonomyCodeId} {
+      allow read: if isSignedIn() && (
+        resource.data.active == true ||
+        isAssistant() ||
+        isProfessor() ||
+        isAdmin()
+      );
+      allow create, update: if isAssistant() || isAdmin();
+    }
+
+    match /performances/{performanceId} {
+      allow read: if isSignedIn() && (
+        resource.data.owner_user_id == request.auth.uid ||
+        isAssistant() ||
+        isAdmin() ||
+        isProfessorAdvisor()
+      );
+
+      allow create: if isStudent() &&
+        request.resource.data.owner_user_id == request.auth.uid;
+
+      allow update: if studentCanEditPerformance() ||
+        studentCanSubmitPerformance() ||
+        assistantCanReviewPerformance();
+    }
+
+    match /performance_details/{detailId} {
+      allow read: if isSignedIn() && canReadPerformanceDetail();
+      allow create, update: if isSignedIn() && canWritePerformanceDetail();
+    }
+
+    match /performance_star/{starId} {
+      allow read: if isSignedIn();
+      allow create, update: if isStudent() && request.resource.data.owner_user_id == request.auth.uid;
+    }
+
+    match /reports/{reportId} {
+      allow read: if isSignedIn() && (
+        resource.data.owner_user_id == request.auth.uid ||
+        resource.data.generated_by == request.auth.uid ||
+        isAssistant() ||
+        isProfessor() ||
+        isAdmin()
+      );
+      allow create: if isSignedIn();
+    }
+
+    match /report_items/{reportItemId} {
+      allow read: if isSignedIn();
+      allow write: if isAssistant() || isAdmin() || isStudent();
+    }
+
+    match /report_share_configs/{shareId} {
+      allow read: if isSignedIn();
+      allow write: if isAssistant() || isAdmin() || isStudent();
+    }
+
+    match /report_snapshots/{reportId} {
+      allow read: if isSignedIn();
+      allow write: if isAssistant() || isAdmin() || isStudent();
+    }
+
+    match /approval_logs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isStudent() || isAssistant() || isAdmin();
+    }
+
+    match /access_logs/{logId} {
+      allow read: if isAssistant() || isAdmin();
+      allow create: if request.resource.data.keys().hasAll([
+        'access_log_id',
+        'accessed_at',
+        'actionType',
+        'result',
+      ]);
+    }
+  }
+}

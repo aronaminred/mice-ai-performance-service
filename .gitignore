@@ -1,0 +1,46 @@
+
+# env files
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# firebase / gcp secrets
+service-account*.json
+firebase-admin*.json
+*.pem
+*.p12
+
+# local secret folders
+.secrets/
+node_modules
+
+# env files
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# firebase / gcp secrets
+service-account*.json
+firebase-admin*.json
+*.pem
+*.p12
+
+# local secret folders
+.secrets/
+
+# env files
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# firebase / gcp secrets
+service-account*.json
+firebase-admin*.json
+*.pem
+*.p12
+
+# local secret folders
+.secrets/

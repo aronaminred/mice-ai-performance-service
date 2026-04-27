@@ -1,0 +1,110 @@
+• 1. 필요한 파일 생성/수정 목록
+                                                                                                           
+  - 생성                                                                                                   
+      - /C:/Users/12261/Desktop/0427_project/web/src/lib/firebase/client.ts                                
+      - /C:/Users/12261/Desktop/0427_project/web/src/lib/auth/constants.ts                                 
+      - /C:/Users/12261/Desktop/0427_project/web/src/app/api/auth/session/route.ts                         
+      - /C:/Users/12261/Desktop/0427_project/web/src/components/auth/login-form.tsx                        
+      - /C:/Users/12261/Desktop/0427_project/web/src/components/auth/logout-button.tsx                     
+      - /C:/Users/12261/Desktop/0427_project/web/firestore.rules                                           
+  - 수정                                                                                                   
+      - /C:/Users/12261/Desktop/0427_project/web/src/lib/firebase/admin.ts                                 
+      - /C:/Users/12261/Desktop/0427_project/web/src/lib/auth/session.ts                                   
+      - /C:/Users/12261/Desktop/0427_project/web/src/lib/auth/roles.ts                                     
+      - /C:/Users/12261/Desktop/0427_project/web/src/types/auth.ts                                         
+      - /C:/Users/12261/Desktop/0427_project/web/src/app/(public)/login/page.tsx                           
+      - /C:/Users/12261/Desktop/0427_project/web/src/components/layout/app-shell.tsx                       
+  - 제거                                                                                                   
+      - src/components/layout/mock-session-controls.tsx                                                    
+                                                                                                           
+  2. 인증 흐름 설명                                                                                        
+                                                                                                           
+  1. 로그인 화면에서 Firebase client SDK로 signInWithEmailAndPassword()                                    
+  2. 클라이언트가 Firebase ID token 획득                                                                   
+  3. POST /api/auth/session으로 ID token 전달                                                              
+  4. 서버가 Firebase Admin createSessionCookie()로 세션 쿠키 발급                                          
+  5. 이후 App Router 서버 컴포넌트/레이아웃에서 세션 쿠키 검증                                             
+  6. 검증된 uid로 users/{uid} 문서를 읽어 role 확인                                                        
+  7. role 기반 홈 경로와 보호 레이아웃 적용                                                                
+  8. 로그아웃 시 클라이언트 signOut() + DELETE /api/auth/session
+                                                                                                           
+  3. 역할 판별 방식                                                                                        
+                                                                                                           
+  - 1순위: Firebase session cookie 검증 결과의 decodedToken.role                                           
+  - 2순위: Firestore users/{uid} 문서의 role                                                               
+  - 허용 role: student | assistant | professor | admin                                                     
+  - 서버에서 /C:/Users/12261/Desktop/0427_project/web/src/lib/auth/session.ts가 최종 AppUser를 조합        
+                                                                                                           
+  4. 보호 라우트 구현                                                                                      
+                                                                                                           
+  - 공통 보호: /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/layout.tsx                     
+      - requireUser()로 미로그인 차단                                                                      
+  - 조교 전용: /C:/Users/12261/Desktop/0427_project/web/src/app/(assistant)/layout.tsx                     
+      - hasAllowedRole(user.role, ["assistant"])                                                           
+  - 교수 전용: /C:/Users/12261/Desktop/0427_project/web/src/app/(professor)/layout.tsx                     
+      - hasAllowedRole(user.role, ["professor"])                                                           
+  - 루트 진입: /C:/Users/12261/Desktop/0427_project/web/src/app/page.tsx                                   
+      - 세션 확인 후 role 홈으로 redirect                                                                  
+                                                                                                           
+  5. Firestore Rules 초안
+                                                                                                           
+  - 파일: /C:/Users/12261/Desktop/0427_project/web/firestore.rules                                         
+  - 반영 내용                                                                                              
+      - request.auth.token.role 기반 role 함수                                                             
+      - users, user_profiles, performances, performance_details, performance_star, reports, report_items,  
+        report_share_configs, approval_logs, access_logs                                                   
+      - 학생은 본인 performances만 생성/수정                                                               
+      - 학생 수정은 draft, revision_requested만 허용
+      - 조교는 검토용 read/update 가능                                                                     
+      - 교수는 읽기 중심 접근                                                                              
+  - 주의                                                                                                   
+      - 현재는 초안입니다.                                                                                 
+      - 실제 배포 전에는 advisor_professor_ids, 공유 링크 컬렉션, access_logs 정책을 더 구체화해야 합니다. 
+                                                                                                           
+  6. 테스트 방법                                                                                           
+                                                                                                           
+  - 환경변수 설정                                                                                          
+      - NEXT_PUBLIC_FIREBASE_*                                                                             
+      - FIREBASE_PROJECT_ID                                                                                
+      - FIREBASE_CLIENT_EMAIL                                                                              
+      - FIREBASE_PRIVATE_KEY                                                                               
+  - Firebase 준비                                                                                          
+      - Auth에 사용자 계정 생성                                                                            
+      - Firestore users/{uid} 문서 생성                                                                    
+      - role, name, email 입력                                                                             
+  - 확인 순서                                                                                              
+      1. /login 접속                                                                                       
+      2. Firebase 계정으로 로그인                                                                          
+      3. role에 따라 /dashboard, /assistant, /professor 분기 확인                                          
+      4. 학생 계정으로 조교/교수 경로 접근 시 차단 확인                                                    
+      5. 로그아웃 후 보호 라우트 재접속 시 /login 리다이렉트 확인                                          
+  - 검증 명령                                                                                              
+      - npm.cmd run lint                                                                                   
+      - npx.cmd tsc --noEmit                                                                               
+      - npm.cmd run build                                                                                  
+  - 현재 결과                                                                                              
+      - lint: 통과                                                                                         
+      - typecheck: 통과                                                                                    
+      - build: 통과                                                                                        
+      - 비고: 샌드박스에서는 spawn EPERM이 있어 권한 상승으로 최종 build 확인                              
+                                                                                                           
+  7. 남은 TODO                                                                                             
+                                                                                                           
+  - Firebase custom claims role 자동 부여                                                                  
+  - users / user_profiles 생성 자동화                                                                      
+  - 로그인 후 last_login_at 갱신                                                                           
+  - 학생/조교/교수별 Firestore query 범위 실제 축소                                                        
+  - shared report 외부 접근용 별도 공개 라우트 /r/[token]                                                  
+  - Rules 정교화                                                                                           
+      - 교수 scope 제한                                                                                    
+      - report share enforcement                                                                           
+      - access_logs 정책 보강                                                                              
+  - mock 데이터 fallback 제거 여부 결정                                                                    
+  - README에 Firebase Auth 설정 절차 문서화                                                                
+                                                                                                           
+  현재 상태:                                                                                               
+                                                                                                           
+  - 실제 Firebase Auth 기반 로그인/로그아웃/세션 확인/역할 분기까지 연결됨                                 
+  - 보호 라우트 적용됨                                                                                     
+  - Firestore Rules 초안 추가됨                                                                            
+  - mock-session 구조는 실제 Auth 구조로 점진 전환됨          

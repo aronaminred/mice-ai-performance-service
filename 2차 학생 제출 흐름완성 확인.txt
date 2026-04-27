@@ -1,0 +1,127 @@
+• 1. 상태 전이 표
+                                                                                                           
+  | 현재 상태 | 가능 액션 | 다음 상태 | 실행 주체 | 차단 조건 |                                            
+  |---|---|---|---|---|                                                                                    
+  | draft | submit | submitted | 학생 | 본인 소유가 아니면 차단 |                                          
+  | submitted | approve | approved | 조교 | submitted가 아니면 차단 |                                      
+  | submitted | request_revision | revision_requested | 조교 | submitted가 아니면 차단 |                   
+  | submitted | reject | rejected | 조교 | submitted가 아니면 차단 |
+  | revision_requested | submit | submitted | 학생 | 본인 소유가 아니면 차단 |                             
+  | approved | 없음 | - | - | 학생 수정/재제출 차단 |                                                      
+  | rejected | 없음 | - | - | 학생 수정/재제출 차단 |                                                      
+  | archived | 없음 | - | - | 전체 액션 차단 |                                                             
+                                                                                                           
+  추가 정책:                                                                                               
+                                                                                                           
+  - 학생 수정 가능 상태는 draft, revision_requested만 유지했습니다.                                        
+  - 조교 검토 가능 상태는 이제 submitted만 허용합니다.                                                     
+  - revision_requested는 조교 검토 큐가 아니라 학생 보완 단계로 취급합니다.                                
+                                                                                                           
+  2. 수정 파일 목록                                                                                        
+                                                                                                           
+  - /C:/Users/12261/Desktop/0427_project/web/src/types/performance.ts                                      
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/performances.ts                             
+  - /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/reviews.ts                                  
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/page.tsx                     
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/[id]/page.tsx                
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(assistant)/assistant/reviews/page.tsx                
+  - /C:/Users/12261/Desktop/0427_project/web/src/app/(assistant)/assistant/reviews/[id]/page.tsx
+  - /C:/Users/12261/Desktop/0427_project/web/firestore.rules
+                                                                                                           
+  3. 실제 구현 코드                                                                                        
+                                                                                                           
+  - 상태 정책을 /C:/Users/12261/Desktop/0427_project/web/src/types/performance.ts에 고정했습니다.          
+      - 학생 재제출 가능 상태 draft, revision_requested                                                    
+      - 조교 검토 가능 상태 submitted                                                                      
+      - ApprovalLog.action에 학생 submit 이벤트 포함
+      - 상태/액션 라벨 상수 추가                                                                           
+  - 제출 서버 로직을 /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/performances.ts에 넣었습니 
+    다.                                                                                                    
+      - submitPerformance()                                                                                
+      - 소유자 검증                                                                                        
+      - 허용 상태 검증                                                                                     
+      - submitted_at, updated_at, updated_by 갱신                                                          
+      - approval_logs에 submit 기록 생성                                                                   
+      - 공통 상태 갱신 함수 updatePerformanceStatus()로 정리                                               
+  - 조교 검토 로직을 /C:/Users/12261/Desktop/0427_project/web/src/lib/firestore/reviews.ts에 맞췄습니다.   
+      - 큐는 submitted만 조회                                                                              
+      - reviewPerformance()는 submitted -> approved / revision_requested / rejected만 허용                 
+      - 모든 검토 액션은 approval_logs 기록                                                                
+  - 학생 상세 화면 /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/[id]/page.tsx 
+      - 현재 상태 메시지 표시                                                                              
+      - draft면 Submit for review                                                                          
+      - revision_requested면 Resubmit for review                                                           
+      - submitted 이후 학생 수정 잠금 메시지 표시                                                          
+      - approval history 노출                                                                              
+  - 학생 목록 화면 /C:/Users/12261/Desktop/0427_project/web/src/app/(protected)/performances/page.tsx      
+      - 상태별 설명 표시                                                                                   
+      - 수정 가능 여부 / 제출 가능 여부 표시                                                               
+      - 상태별 다음 행동 문구 표시                                                                         
+  - 조교 상세/목록 화면도 함께 맞췄습니다.                                                                 
+      - /C:/Users/12261/Desktop/0427_project/web/src/app/(assistant)/assistant/reviews/page.tsx            
+      - /C:/Users/12261/Desktop/0427_project/web/src/app/(assistant)/assistant/reviews/[id]/page.tsx       
+      - revision_requested는 큐에서 빠지고, 다시 학생이 submitted로 올린 뒤 검토                           
+  - Firestore Rules 초안 /C:/Users/12261/Desktop/0427_project/web/firestore.rules                          
+      - 학생 일반 수정: draft, revision_requested에서만                                                    
+      - 학생 제출: draft/revision_requested -> submitted만                                                 
+      - 조교 검토: submitted -> approved/revision_requested/rejected만                                     
+      - 불가능한 전이 차단                                                                                 
+
+  4. 검증 시나리오                                                                                         
+                                                                                                           
+  1. 학생이 draft 성과 상세 진입                                                                           
+                                                                                                           
+  - 수정 가능 표시 Yes                                                                                     
+  - 제출 가능 표시 Yes                                                                                     
+  - Submit for review 버튼 노출                                                                            
+                                                                                                           
+  2. 학생이 draft 제출                                                                                     
+                                                                                                           
+  - 상태가 submitted로 변경                                                                                
+  - submitted_at 갱신                                                                                      
+  - approval history에 submit 로그 추가                                                                    
+  - 상세 화면에서 수정 가능 No, 제출 가능 No                                                               
+                                                                                                           
+  3. 조교가 submitted 성과 검토                                                                            
+                                                                                                           
+  - 리뷰 큐에 노출                                                                                         
+  - approve / request revision / reject 버튼만 노출                                                        
+  - 처리 후 approval log 기록                                                                              
+                                                                                                           
+  4. 조교가 request_revision                                                                               
+                                                                                                           
+  - 학생 상세에서 상태 revision_requested                                                                  
+  - 수정 가능 Yes                                                                                          
+  - Resubmit for review 버튼 노출                                                                          
+  - 조교 큐에서는 제거                                                                                     
+                                                                                                           
+  5. 학생이 revision_requested 재제출                                                                      
+                                                                                                           
+  - 상태가 다시 submitted                                                                                  
+  - approval history에 두 번째 submit 로그 추가                                                            
+  - 조교 큐에 다시 노출
+                                                                                                           
+  6. approved 또는 rejected                                                                                
+                                                                                                           
+  - 학생 제출 버튼 없음                                                                                    
+  - 학생 수정 불가 메시지 표시                                                                             
+                                                                                                           
+  실행 검증 결과:
+                                                                                                           
+  - npm.cmd run lint: 통과                                                                                 
+  - npx.cmd tsc --noEmit: 통과                                                                             
+  - npm.cmd run build: 통과                                                                                
+  - 비고: 샌드박스 spawn EPERM 때문에 build는 권한 상승으로 재검증했습니다.                                
+                                                                                                           
+  5. 남은 예외 케이스                                                                                      
+                                                                                                           
+  - 현재는 상태 전이와 제출 제어는 완성됐지만, 성과 메타/상세 payload의 “실제 편집 폼”은 아직 없습니다.    
+      - 즉, draft와 revision_requested에서 수정 가능 정책은 살아 있지만, 상세 필드 편집 UI 자체는 다음 단계        가 필요합니다.                                                                                     
+  - performance_details와 performance_star에 대한 Rules는 아직 상태 기반 잠금까지 세밀하게 묶지 않았습니다.      - 현재 핵심 보호는 performances 상태 전이에 집중했습니다.                                            
+  - rejected 이후 재기안 정책은 아직 없습니다.                                                             
+      - 지금은 새 초안을 별도 생성하는 흐름으로 남겨뒀습니다.                                              
+  - 다중 package-lock.json 경고는 그대로 남아 있습니다.                                                    
+      - build blocker는 아니지만 추후 정리하는 편이 좋습니다.                                              
+                                                                                                           
+  다음으로 바로 이어갈 작업은 draft/revision_requested 상태에서 실제 performance_details 편집 폼과 저장 액 
+  션 추가입니다. 이 단계가 들어가야 “자유 수정 가능”이 정책뿐 아니라 실제 UX로도 완성됩니다.  
